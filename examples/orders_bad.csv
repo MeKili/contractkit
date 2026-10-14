@@ -1,0 +1,5 @@
+order_id,customer,amount,status,coupon
+ORD-0001,alice,25.50,paid,
+ORD-0001,bob,-5.00,shipped,SPRING
+ORD-3,carol,abc,new,
+ORD-0004,,410.00,pending,

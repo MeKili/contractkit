@@ -1,0 +1,30 @@
+name = "orders"
+primary_key = ["order_id"]
+strict_columns = true
+
+[[fields]]
+name = "order_id"
+type = "str"
+unique = true
+pattern = "ORD-[0-9]{4}"
+
+[[fields]]
+name = "customer"
+type = "str"
+max_length = 20
+
+[[fields]]
+name = "amount"
+type = "float"
+min = 0.0
+max = 10000.0
+
+[[fields]]
+name = "status"
+type = "str"
+allowed = ["new", "paid", "shipped", "refunded"]
+
+[[fields]]
+name = "coupon"
+type = "str"
+nullable = true
