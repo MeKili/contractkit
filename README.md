@@ -32,8 +32,9 @@ flowchart LR
 
 Per field: `type` (`int`, `float`, `str`, `bool`, `date`, `datetime`), `nullable`, `min`, `max`,
 `allowed` values, a regex `pattern`, `max_length` and `unique`. Per dataset: a composite
-`primary_key`, `strict_columns` to reject unexpected columns, and a freshness rule
-(`freshness_field` and `max_age_seconds`).
+`primary_key`, `strict_columns` to reject unexpected columns, a freshness rule
+(`freshness_field` and `max_age_seconds`), and any number of named `[[rules]]` that compare
+fields against each other.
 
 ```toml
 name = "orders"
@@ -51,7 +52,27 @@ name = "amount"
 type = "float"
 min = 0.0
 max = 10000.0
+
+[[fields]]
+name = "quantity"
+type = "int"
+
+[[fields]]
+name = "unit_price"
+type = "float"
+
+[[rules]]
+name = "amount_matches_total"
+expression = "abs(amount - quantity * unit_price) <= 0.01"
 ```
+
+A rule's `expression` is a small, safe formula over the contract's own fields: comparisons
+(`<`, `<=`, `>`, `>=`, `==`, `!=`, chainable as in `low <= value <= high`), `and` / `or`,
+arithmetic (`+ - * /`), and `abs()`. It is parsed with `ast` and evaluated by a whitelist, not
+`eval`, so there is no way to call another function, read an attribute, or import anything. A
+rule is skipped for a row where one of its fields is null, since there is nothing to compare;
+fields loaded from a contract are already cast to the right type, so a rule that genuinely
+compares a string with a number is reported as a violation instead of raising.
 
 ## Setup
 
@@ -115,8 +136,10 @@ print(format_report(report))
   columns, so the type check excludes it.
 - **Inferred contracts are drafts.** Limits come from what was observed, so a small sample gives
   narrow ranges. Review them before relying on them.
+- **Cross-field rules run per row.** They see one row at a time, so they can check that two fields
+  of the same record agree, but they cannot aggregate across rows or compare one row with another.
 - **Limitations.** Everything is loaded into memory, which suits files up to a few million rows. There
-  is no cross-field rule language and no cross-table referential checks.
+  is no cross-table referential checks.
 
 ## Tests
 

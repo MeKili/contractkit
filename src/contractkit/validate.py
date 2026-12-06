@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from contractkit.contract import Contract, FieldSpec, FieldType
+from contractkit.rules import RuleError, evaluate_rule
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,19 @@ def validate_rows(
             if key in key_seen:
                 add(index, None, "primary_key", f"duplicate key {key!r}")
             key_seen.add(key)
+        for contract_rule in contract.rules:
+            try:
+                satisfied = evaluate_rule(contract_rule, row)
+            except RuleError as exc:
+                add(index, None, f"rule:{contract_rule.name}", str(exc))
+                continue
+            if satisfied is False:
+                add(
+                    index,
+                    None,
+                    f"rule:{contract_rule.name}",
+                    f"rule {contract_rule.name!r} failed: {contract_rule.expression}",
+                )
         if contract.freshness_field is not None:
             stamp = row.get(contract.freshness_field)
             if isinstance(stamp, datetime):

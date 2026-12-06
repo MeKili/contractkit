@@ -8,6 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from contractkit.rules import Rule, RuleError, referenced_fields
+
 
 class FieldType(StrEnum):
     INT = "int"
@@ -39,6 +41,7 @@ class Contract:
     strict_columns: bool = False
     freshness_field: str | None = None
     max_age_seconds: float | None = None
+    rules: tuple[Rule, ...] = ()
 
     def field(self, name: str) -> FieldSpec:
         for spec in self.fields:
@@ -60,6 +63,19 @@ class Contract:
                 raise ValueError("freshness_field must be one of the contract fields")
             if self.max_age_seconds is None:
                 raise ValueError("freshness_field requires max_age_seconds")
+        rule_names = [r.name for r in self.rules]
+        if len(set(rule_names)) != len(rule_names):
+            raise ValueError("rule names must be unique")
+        known = set(names)
+        for rule in self.rules:
+            try:
+                unknown_fields = referenced_fields(rule.expression) - known
+            except RuleError as exc:
+                raise ValueError(str(exc)) from exc
+            if unknown_fields:
+                raise ValueError(
+                    f"rule {rule.name!r} references unknown fields: {sorted(unknown_fields)}"
+                )
 
 
 def contract_from_dict(data: dict[str, Any]) -> Contract:
@@ -79,6 +95,7 @@ def contract_from_dict(data: dict[str, Any]) -> Contract:
                 unique=bool(raw.get("unique", False)),
             )
         )
+    rules = tuple(Rule(name=r["name"], expression=r["expression"]) for r in data.get("rules", []))
     return Contract(
         name=data["name"],
         fields=tuple(fields),
@@ -86,6 +103,7 @@ def contract_from_dict(data: dict[str, Any]) -> Contract:
         strict_columns=bool(data.get("strict_columns", False)),
         freshness_field=data.get("freshness_field"),
         max_age_seconds=data.get("max_age_seconds"),
+        rules=rules,
     )
 
 
@@ -130,4 +148,11 @@ def contract_to_toml(contract: Contract) -> str:
             lines.append(f"pattern = {_quote(spec.pattern)}")
         if spec.allowed is not None:
             lines.append("allowed = [" + ", ".join(_quote(a) for a in spec.allowed) + "]")
+    for rule in contract.rules:
+        lines += [
+            "",
+            "[[rules]]",
+            f"name = {_quote(rule.name)}",
+            f"expression = {_quote(rule.expression)}",
+        ]
     return "\n".join(lines) + "\n"
